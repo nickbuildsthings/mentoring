@@ -1,6 +1,6 @@
-import { createMenteePartnership, insertRow, setLinks, updateRow } from './api';
+import { createMenteePartnership, insertRow, setLinks, setSessionMoments, updateRow } from './api';
 import { todayLondon } from '../lib/format';
-import type { Action, Objective, Partnership, Preparation, ProgressUpdate, ProgressUpdateComment, Session } from '../lib/types';
+import type { Action, Objective, OutOfDepthComment, OutOfDepthMoment, Partnership, Preparation, ProgressUpdate, ProgressUpdateComment, Session } from '../lib/types';
 
 function addDaysIso(days: number, time = '10:00:00Z'): string {
   const d = new Date(Date.now() + days * 86_400_000);
@@ -272,6 +272,48 @@ export async function seedDemoMenteeWorkspace(): Promise<string> {
     content:
       'Really self-aware observation. Let’s talk in our next session about a quick pre-meeting cue you can agree with the presenter so they know when they want you to step in vs. hold back.',
   });
+
+  // 5. Create 2 Out-of-Depth Moments (one with mentor advice, one awaiting advice)
+  const mom1 = await insertRow<OutOfDepthMoment>('out_of_depth_moments', {
+    partnership_id: pid,
+    title: 'Put on the spot in VP Engineering reliability review',
+    occurred_on: addDaysDate(-12),
+    what_happened:
+      'During the monthly reliability review, the VP of Engineering asked me directly whether we should pause feature work across three squads to tackle our Kafka consumer lag.',
+    why_out_of_depth:
+      'I only had data for my own squad’s services and didn’t know the commercial commitments of the other two squads. I felt expected to give a definitive "yes/no" on the spot in front of senior leaders.',
+    how_handled:
+      'I acknowledged what I didn’t know and offered to pull the cross-squad numbers by Thursday. Looking back, I worry it sounded hesitant rather than authoritative.',
+    objective_id: obj1.id,
+    session_id: sess2.id,
+    discuss_next: false,
+  });
+
+  await insertRow<OutOfDepthComment>('out_of_depth_comments', {
+    partnership_id: pid,
+    moment_id: mom1.id,
+    kind: 'advice',
+    content:
+      'Saying "I don’t have the other two squads’ commitments in front of me, so I’ll come back with a recommendation by Thursday" is actually a hallmark of senior leadership, not hesitation. Next time, you can make it sound even more grounded by naming the exact criteria you’ll use to decide (e.g., error budget burn vs. Q3 launch dates).',
+  });
+
+  const mom2 = await insertRow<OutOfDepthMoment>('out_of_depth_moments', {
+    partnership_id: pid,
+    title: 'Handling conflicting priorities between Principal Architect and Product',
+    occurred_on: addDaysDate(-3),
+    what_happened:
+      'In the Event Mesh pre-meeting, the Principal Architect pushed for a 6-month schema registry migration first, while Product expects the first event streams live in 6 weeks.',
+    why_out_of_depth:
+      'Both have far more tenure and authority than I do, and I felt caught in the middle without a clear mandate to broker a compromise.',
+    how_handled:
+      'I took notes and said we’d bring options to Thursday’s Architecture Board. Would love your advice on how to frame a pragmatic middle-ground option without alienating either side.',
+    objective_id: obj1.id,
+    session_id: sess3.id,
+    discuss_next: true,
+  });
+
+  await setSessionMoments(sess2.id, [mom1.id], []);
+  await setSessionMoments(sess3.id, [mom2.id], []);
 
   return pid;
 }

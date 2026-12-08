@@ -57,10 +57,11 @@ const STATUS_ICON: Record<string, string> = {
   planned: '◷', completed: '✓', cancelled: '✕',
   not_started: '○', in_progress: '◐', blocked: '⚠',
   overdue: '!', stalled: '◷', pending: '◌',
+  advice: '★', awaiting: '◌',
 };
 
 /** Status is always shown as text plus a symbol, never colour alone. */
-export function Badge({ status, label, tone }: { status: string; label: string; tone?: 'bad' | 'good' | 'plain' }) {
+export function Badge({ status, label, tone }: { status: string; label: string; tone?: 'bad' | 'good' | 'plain' | 'warm' }) {
   return <span className={`badge badge-${tone ?? status}`}><span aria-hidden="true">{STATUS_ICON[status] ?? '•'}</span> {label}</span>;
 }
 

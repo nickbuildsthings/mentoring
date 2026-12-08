@@ -14,6 +14,8 @@ declare
   v_sess3  uuid := gen_random_uuid();
   v_upd1   uuid := gen_random_uuid();
   v_upd4   uuid := gen_random_uuid();
+  v_mom1   uuid := gen_random_uuid();
+  v_mom2   uuid := gen_random_uuid();
 begin
   select id into v_mentor from public.profiles where role = 'mentor' order by created_at asc limit 1;
   if v_mentor is null then
@@ -319,6 +321,52 @@ begin
     v_pid,
     v_upd4,
     'Really self-aware observation. Let’s talk in our next session about a quick pre-meeting cue you can agree with the presenter so they know when they want you to step in vs. hold back.',
+    v_mentor, v_mentor
+  );
+
+  -- 6. Create 2 Out-of-Depth Moments & 1 Mentor Advice entry
+  insert into public.out_of_depth_moments (
+    id, partnership_id, title, occurred_on, what_happened, why_out_of_depth, how_handled,
+    objective_id, session_id, discuss_next, created_by, updated_by
+  ) values
+  (
+    v_mom1,
+    v_pid,
+    'Put on the spot in VP Engineering reliability review',
+    current_date - 12,
+    'During the monthly reliability review, the VP of Engineering asked me directly whether we should pause feature work across three squads to tackle our Kafka consumer lag.',
+    'I only had data for my own squad’s services and didn’t know the commercial commitments of the other two squads. I felt expected to give a definitive "yes/no" on the spot in front of senior leaders.',
+    'I acknowledged what I didn’t know and offered to pull the cross-squad numbers by Thursday. Looking back, I worry it sounded hesitant rather than authoritative.',
+    v_obj1,
+    v_sess2,
+    false,
+    v_mentor, v_mentor
+  ),
+  (
+    v_mom2,
+    v_pid,
+    'Handling conflicting priorities between Principal Architect and Product',
+    current_date - 3,
+    'In the Event Mesh pre-meeting, the Principal Architect pushed for a 6-month schema registry migration first, while Product expects the first event streams live in 6 weeks.',
+    'Both have far more tenure and authority than I do, and I felt caught in the middle without a clear mandate to broker a compromise.',
+    'I took notes and said we’d bring options to Thursday’s Architecture Board. Would love your advice on how to frame a pragmatic middle-ground option without alienating either side.',
+    v_obj1,
+    v_sess3,
+    true,
+    v_mentor, v_mentor
+  );
+
+  insert into public.session_out_of_depth_moments (session_id, moment_id, created_by) values
+    (v_sess2, v_mom1, v_mentor),
+    (v_sess3, v_mom2, v_mentor);
+
+  insert into public.out_of_depth_comments (
+    partnership_id, moment_id, kind, content, created_by, updated_by
+  ) values (
+    v_pid,
+    v_mom1,
+    'advice',
+    'Saying "I don’t have the other two squads’ commitments in front of me, so I’ll come back with a recommendation by Thursday" is actually a hallmark of senior leadership, not hesitation. Next time, you can make it sound even more grounded by naming the exact criteria you’ll use to decide (e.g., error budget burn vs. Q3 launch dates).',
     v_mentor, v_mentor
   );
 

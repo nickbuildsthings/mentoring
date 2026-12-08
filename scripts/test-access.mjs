@@ -6,7 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const env = (k) => { const v = process.env[k]; if (!v) { console.error(`Missing ${k}`); process.exit(2); } return v; };
 const url = env('SUPABASE_URL'), key = env('SUPABASE_ANON_KEY');
-const tables = ['profiles', 'partnerships', 'objectives', 'sessions', 'session_objectives', 'session_preparation', 'actions', 'progress_updates', 'progress_update_comments'];
+const tables = ['profiles', 'partnerships', 'objectives', 'sessions', 'session_objectives', 'session_out_of_depth_moments', 'session_preparation', 'actions', 'progress_updates', 'progress_update_comments', 'out_of_depth_moments', 'out_of_depth_comments'];
 let failures = 0;
 const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} - ${msg}`); if (!ok) failures++; };
 const client = () => createClient(url, key, { auth: { persistSession: false } });

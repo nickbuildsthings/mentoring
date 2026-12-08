@@ -5,6 +5,7 @@ export type ObjectiveStage = 'starting' | 'building' | 'confident' | 'embedded';
 export type SessionStatus = 'planned' | 'completed' | 'cancelled';
 export type ActionStatus = 'not_started' | 'in_progress' | 'blocked' | 'completed' | 'cancelled';
 export type UpdateType = 'reflection' | 'evidence' | 'feedback' | 'achievement';
+export type MomentCommentKind = 'comment' | 'advice';
 
 export interface Stamped {
   id: string;
@@ -86,6 +87,13 @@ export interface SessionObjective {
   created_by: string | null;
 }
 
+export interface SessionMoment {
+  session_id: string;
+  moment_id: string;
+  created_at: string;
+  created_by: string | null;
+}
+
 export interface Preparation extends Stamped {
   session_id: string;
   topics: string | null;
@@ -126,6 +134,25 @@ export interface ProgressUpdateComment extends Stamped {
   content: string;
 }
 
+export interface OutOfDepthMoment extends Stamped {
+  partnership_id?: string;
+  title: string;
+  occurred_on: string;
+  what_happened: string;
+  why_out_of_depth: string;
+  how_handled: string | null;
+  objective_id: string | null;
+  session_id: string | null;
+  discuss_next?: boolean;
+}
+
+export interface OutOfDepthComment extends Stamped {
+  partnership_id?: string;
+  moment_id: string;
+  kind: MomentCommentKind;
+  content: string;
+}
+
 export type TableName =
   | 'partnerships'
   | 'objectives'
@@ -133,4 +160,6 @@ export type TableName =
   | 'actions'
   | 'progress_updates'
   | 'progress_update_comments'
+  | 'out_of_depth_moments'
+  | 'out_of_depth_comments'
   | 'session_preparation';

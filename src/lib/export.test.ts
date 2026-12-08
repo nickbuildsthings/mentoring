@@ -23,6 +23,7 @@ const data: MentoringRecord = {
   ],
   sessions: [{ ...stamp, id: 's1', scheduled_at: '2026-03-05T14:00:00Z', title: 'First', location: null, meeting_link: null, status: 'completed', is_review: false, discussion_notes: 'Confidential session discussion\nabout things', outcomes: 'Agreed X', review_changed: null, review_difficult: null, review_focus: null }],
   session_objectives: [{ session_id: 's1', objective_id: 'o1', created_at: stamp.created_at, created_by: 'u1' }],
+  session_out_of_depth_moments: [{ session_id: 's1', moment_id: 'm1', created_at: stamp.created_at, created_by: 'u2' }],
   session_preparation: [{ ...stamp, id: 'prep1', session_id: 's1', topics: 'My topics', recent_progress: null, difficulties: 'Private difficulty detail', support_needed: null }],
   actions: [{ ...stamp, id: 'a1', title: 'Draft plan', description: null, owner_role: 'mentee', due_date: '2026-03-12', status: 'completed', objective_id: 'o1', session_id: 's1', completed_at: '2026-03-10T09:00:00Z', completion_note: 'Done', blocked_note: 'Internal blocker detail' }],
   progress_updates: [
@@ -31,6 +32,30 @@ const data: MentoringRecord = {
   ],
   progress_update_comments: [
     { ...stamp, id: 'c1', update_id: 'p1', created_by: 'u2', content: 'Well done on leading this!' },
+  ],
+  out_of_depth_moments: [
+    {
+      ...stamp,
+      id: 'm1',
+      title: 'Executive Q&A on platform latency',
+      occurred_on: '2026-03-22',
+      what_happened: 'Was unexpectedly asked to justify latency budgets to the CTO.',
+      why_out_of_depth: 'Had not prepared cost-vs-latency numbers and felt put on the spot.',
+      how_handled: 'Shared what I knew and promised a follow-up brief by Friday.',
+      objective_id: 'o2',
+      session_id: 's1',
+      discuss_next: true,
+    },
+  ],
+  out_of_depth_comments: [
+    {
+      ...stamp,
+      id: 'mc1',
+      moment_id: 'm1',
+      kind: 'advice',
+      created_by: 'u2',
+      content: 'Buying time with a concrete follow-up deadline was the exact right move.',
+    },
   ],
 };
 
@@ -41,6 +66,7 @@ describe('export', () => {
     expect(json.objectives[0].archived_at).toBeTruthy();
     expect(json.actions[0].objective_id).toBe('o1');
     expect(json.session_objectives[0]).toMatchObject({ session_id: 's1', objective_id: 'o1' });
+    expect(json.session_out_of_depth_moments[0]).toMatchObject({ session_id: 's1', moment_id: 'm1' });
     expect(JSON.stringify(json)).not.toMatch(/password|token|secret\b|email/i);
   });
   it('Markdown is readable, attributed, and includes charter, session updates, milestones, and comments', () => {
@@ -56,8 +82,14 @@ describe('export', () => {
     expect(md).toContain('`a1`');
     expect(md).toContain('Led the meeting');
     expect(md).toContain('Well done on leading this!');
+    expect(md).toContain('## Out-of-depth moments');
+    expect(md).toContain('Out-of-depth moments covered: Executive Q&A on platform latency');
+    expect(md).toContain('Executive Q&A on platform latency');
+    expect(md).toContain('Had not prepared cost-vs-latency numbers');
+    expect(md).toContain('Mentor advice — Bo');
+    expect(md).toContain('Buying time with a concrete follow-up deadline');
   });
-  it('Portfolio Markdown includes active/achieved objectives, achievements, and completed actions while excluding raw session notes, reflections, and archived records (REC-021)', () => {
+  it('Portfolio Markdown includes active/achieved objectives, achievements, and completed actions while excluding raw session notes, reflections, out-of-depth moments, and archived records (REC-021)', () => {
     const portfolio = buildPortfolioMarkdown(data, new Date('2026-04-01T00:00:00Z'));
     expect(portfolio).toContain('# Development Portfolio & Mentoring Summary');
     expect(portfolio).toContain('Step into staff-level leadership');
@@ -70,5 +102,6 @@ describe('export', () => {
     expect(portfolio).not.toContain('Private difficulty detail'); // prep difficulties excluded
     expect(portfolio).not.toContain('Personal candid reflection'); // personal reflection excluded
     expect(portfolio).not.toContain('Internal blocker detail'); // internal blocked note excluded
+    expect(portfolio).not.toContain('Executive Q&A on platform latency'); // out-of-depth moments excluded
   });
 });

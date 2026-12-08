@@ -10,6 +10,8 @@
   --white: #ffffff;
   --crimson: #b3261e;
   --crimson-tint: #fbe9e7;
+  --amber: #8a5300;
+  --amber-tint: #fef4e0;
   --radius: 10px;
   --gutter: 16px;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -74,6 +76,7 @@ code, .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; 
 .badge { display: inline-flex; gap: .3rem; align-items: center; font-size: .8rem; font-weight: 600; padding: .1rem .55rem; border-radius: 999px; border: 1px solid var(--ink-soft); background: var(--white); white-space: nowrap; }
 .badge-active, .badge-achieved, .badge-completed, .badge-good { border-color: var(--emerald); color: var(--emerald-dark); background: var(--emerald-tint); }
 .badge-bad, .badge-overdue, .badge-blocked { border-color: var(--crimson); color: var(--crimson); background: var(--crimson-tint); }
+.badge-warm { border-color: var(--amber); color: var(--amber); background: var(--amber-tint); }
 .badge-proposed { border-style: dashed; }
 .badge-paused, .badge-cancelled, .badge-closed, .badge-plain { background: var(--mist); }
 
@@ -117,6 +120,13 @@ fieldset { border: 1px solid var(--mist-dark); border-radius: 8px; margin: .75re
 
 .comments-box { margin-top: .6rem; padding-top: .5rem; border-top: 1px solid var(--mist); }
 .comment-item { background: var(--paper); border: 1px solid var(--mist-dark); border-radius: 8px; padding: .45rem .65rem; margin: .35rem 0; }
+.comment-advice { background: var(--emerald-tint); border-color: var(--emerald); border-left: 4px solid var(--emerald); }
+.moment-block { margin: .55rem 0; }
+.moment-block h4 { margin: 0 0 .15rem; font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; color: var(--ink-soft); }
+.session-linker { margin-top: .55rem; padding: .6rem .75rem; background: var(--paper); border: 1px solid var(--mist-dark); border-radius: 8px; }
+.notice-warm { border-color: var(--amber); background: var(--amber-tint); color: var(--ink); }
+.btn-link { background: none; border: none; padding: 0; font: inherit; color: var(--emerald-dark); text-decoration: underline; cursor: pointer; }
+.small-btn { padding: .35rem .65rem; min-height: 34px; font-size: .875rem; }
 
 .dialog { width: min(640px, calc(100vw - 2 * var(--gutter))); max-height: 92vh; overflow: auto; border: 1px solid var(--ink); border-radius: var(--radius); padding: 1rem; background: var(--white); color: var(--ink); }
 .dialog::backdrop { background: rgb(17 28 26 / .55); }

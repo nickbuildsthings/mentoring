@@ -6,13 +6,18 @@ import {
   fetchAll,
   insertRow,
   setLinks,
+  setMomentSessions,
+  setSessionMoments,
   toggleDiscussNext,
+  toggleMomentDiscussNext,
   updateRow,
 } from './api';
 import { seedDemoMenteeWorkspace } from './seedDemoMentee';
 import type {
   Action,
   Objective,
+  OutOfDepthComment,
+  OutOfDepthMoment,
   Partnership,
   PartnershipInvite,
   Preparation,
@@ -20,12 +25,21 @@ import type {
   ProgressUpdate,
   ProgressUpdateComment,
   Session,
+  SessionMoment,
   SessionObjective,
   Stamped,
   TableName,
 } from '../lib/types';
 
-const SCOPED = new Set(['objectives', 'sessions', 'actions', 'progress_updates', 'progress_update_comments']);
+const SCOPED = new Set([
+  'objectives',
+  'sessions',
+  'actions',
+  'progress_updates',
+  'progress_update_comments',
+  'out_of_depth_moments',
+  'out_of_depth_comments',
+]);
 
 const useAll = <T,>(table: string, orderBy?: string, explicitPartnershipId?: string | null) => {
   const { activePartnershipId } = usePartnership();
@@ -45,8 +59,13 @@ export const useActions = (partnershipId?: string | null) => useAll<Action>('act
 export const useUpdates = (partnershipId?: string | null) => useAll<ProgressUpdate>('progress_updates', 'occurred_on', partnershipId);
 export const useUpdateComments = (partnershipId?: string | null) =>
   useAll<ProgressUpdateComment>('progress_update_comments', 'created_at', partnershipId);
+export const useOutOfDepthMoments = (partnershipId?: string | null) =>
+  useAll<OutOfDepthMoment>('out_of_depth_moments', 'occurred_on', partnershipId);
+export const useOutOfDepthComments = (partnershipId?: string | null) =>
+  useAll<OutOfDepthComment>('out_of_depth_comments', 'created_at', partnershipId);
 export const usePreparations = () => useAll<Preparation>('session_preparation', 'created_at', null);
 export const useSessionObjectives = () => useAll<SessionObjective>('session_objectives', 'created_at', null);
+export const useSessionMoments = () => useAll<SessionMoment>('session_out_of_depth_moments', 'created_at', null);
 export const useProfiles = () => useAll<Profile>('profiles', 'role', null);
 
 export function useCreate<T extends Stamped>(table: TableName) {
@@ -82,11 +101,37 @@ export function useSetSessionObjectives() {
   });
 }
 
+export function useSetSessionMoments() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { sessionId: string; momentIds: string[]; current: string[] }) =>
+      setSessionMoments(v.sessionId, v.momentIds, v.current),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['session_out_of_depth_moments'] }),
+  });
+}
+
+export function useSetMomentSessions() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { momentId: string; sessionIds: string[]; current: string[] }) =>
+      setMomentSessions(v.momentId, v.sessionIds, v.current),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['session_out_of_depth_moments'] }),
+  });
+}
+
 export function useToggleDiscussNext() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { updateId: string; discussNext: boolean }) => toggleDiscussNext(v.updateId, v.discussNext),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['progress_updates'] }),
+  });
+}
+
+export function useToggleMomentDiscussNext() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { momentId: string; discussNext: boolean }) => toggleMomentDiscussNext(v.momentId, v.discussNext),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['out_of_depth_moments'] }),
   });
 }
 

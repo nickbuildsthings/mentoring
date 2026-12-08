@@ -4,10 +4,21 @@ import { useMe } from '../auth/AuthProvider';
 import { usePartnership } from '../auth/PartnershipContext';
 import { ActionList, NewActionButton } from '../components/ActionDialog';
 import { CharterPanel } from '../components/CharterPanel';
+import { NewMomentButton } from '../components/MomentDialog';
 import { OnboardMenteeModal } from '../components/OnboardMenteeModal';
 import { NewUpdateButton } from '../components/UpdateDialog';
 import { Badge, EmptyState, LoadError, PageHeader, Spinner, useNames } from '../components/ui';
-import { useActions, useObjectives, usePreparations, useProfiles, useSessionObjectives, useSessions, useUpdates } from '../data/hooks';
+import {
+  useActions,
+  useObjectives,
+  useOutOfDepthComments,
+  useOutOfDepthMoments,
+  usePreparations,
+  useProfiles,
+  useSessionObjectives,
+  useSessions,
+  useUpdates,
+} from '../data/hooks';
 import { formatDay, formatInstant, isObjectiveStalled, isOverdue, labels, todayLondon } from '../lib/format';
 import { sortActions } from './ActionsPage';
 import { MentorOverview } from './MentorOverview';
@@ -31,6 +42,8 @@ export function Overview() {
   const sessions = useSessions();
   const actions = useActions();
   const updates = useUpdates();
+  const moments = useOutOfDepthMoments().data ?? [];
+  const momentComments = useOutOfDepthComments().data ?? [];
   const preps = usePreparations().data ?? [];
   const sessionObjectives = useSessionObjectives().data ?? [];
   const profiles = useProfiles().data ?? [];
@@ -54,8 +67,28 @@ export function Overview() {
         items.push({ key: `a${a.id}`, at: a.completed_at, text: `${name(a.updated_by)} completed “${a.title}”`, href: '/actions' });
       }
     }
+    for (const m of moments) {
+      if (m.archived_at) continue;
+      items.push({
+        key: `m${m.id}`,
+        at: m.created_at,
+        text: `${name(m.created_by)} recorded an out-of-depth moment: “${m.title}”`,
+        href: '/out-of-depth',
+      });
+    }
+    for (const c of momentComments) {
+      if (c.archived_at || c.kind !== 'advice') continue;
+      const parent = moments.find((m) => m.id === c.moment_id && !m.archived_at);
+      if (!parent) continue;
+      items.push({
+        key: `mc${c.id}`,
+        at: c.created_at,
+        text: `${name(c.created_by)} added advice on “${parent.title}”`,
+        href: '/out-of-depth',
+      });
+    }
     return items.sort((x, y) => y.at.localeCompare(x.at)).slice(0, 10);
-  }, [updates.data, actions.data, name]);
+  }, [updates.data, actions.data, moments, momentComments, name]);
 
   if (viewMode === 'mentor-overview' && isMentorOfAny) {
     return <MentorOverview />;
@@ -90,6 +123,11 @@ export function Overview() {
   const otherName = partnerName || profiles.find((p) => p.id !== me.id)?.display_name || 'Partner';
   const overdueCount = outstanding.filter((a) => isOverdue(a)).length;
   const flaggedForNextSession = upds.filter((u) => !u.archived_at && u.discuss_next);
+  const activeMoments = moments.filter((m) => !m.archived_at);
+  const flaggedMomentsForNextSession = activeMoments.filter((m) => m.discuss_next);
+  const momentsAwaitingAdvice = activeMoments.filter(
+    (m) => !momentComments.some((c) => c.moment_id === m.id && !c.archived_at && c.kind === 'advice'),
+  );
 
   const pendingInvite = activePartnership
     ? invites.find((i) => i.partnership_id === activePartnership.id && !i.claimed_at)
@@ -150,6 +188,7 @@ export function Overview() {
         <Link to="/sessions/new" className="btn">New session</Link>
         <NewActionButton className="btn" />
         <NewUpdateButton />
+        <NewMomentButton label="Out-of-depth moment" />
       </div>
 
       {showOnboardingGuide && (
@@ -190,6 +229,22 @@ export function Overview() {
         </section>
       )}
 
+      {myRole === 'mentor' && momentsAwaitingAdvice.length > 0 && (
+        <section aria-labelledby="h-moments-advice" className="notice notice-warm" role="region">
+          <h2 id="h-moments-advice">
+            Out-of-depth moment{momentsAwaitingAdvice.length === 1 ? '' : 's'} awaiting your advice ({momentsAwaitingAdvice.length})
+          </h2>
+          <ul className="plain">
+            {momentsAwaitingAdvice.slice(0, 3).map((m) => (
+              <li key={m.id}>
+                <strong>{m.title}</strong> ({formatDay(m.occurred_on)}) ·{' '}
+                <Link to="/out-of-depth">Add comments &amp; advice</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="h-next" className="panel">
         <h2 id="h-next">Next session</h2>
         {next ? (
@@ -217,9 +272,23 @@ export function Overview() {
                 );
               })}
             </ul>
-            {flaggedForNextSession.length > 0 && (
+            {(flaggedForNextSession.length > 0 || flaggedMomentsForNextSession.length > 0) && (
               <p className="small">
-                📌 <strong>{flaggedForNextSession.length} progress update{flaggedForNextSession.length > 1 ? 's' : ''}</strong> flagged to discuss in this session.
+                📌{' '}
+                {flaggedForNextSession.length > 0 && (
+                  <>
+                    <strong>
+                      {flaggedForNextSession.length} progress update{flaggedForNextSession.length > 1 ? 's' : ''}
+                    </strong>
+                    {flaggedMomentsForNextSession.length > 0 ? ' and ' : ''}
+                  </>
+                )}
+                {flaggedMomentsForNextSession.length > 0 && (
+                  <strong>
+                    {flaggedMomentsForNextSession.length} out-of-depth moment{flaggedMomentsForNextSession.length > 1 ? 's' : ''}
+                  </strong>
+                )}{' '}
+                flagged to discuss in this session.
               </p>
             )}
             <div className="row">

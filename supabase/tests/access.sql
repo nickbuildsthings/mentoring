@@ -56,6 +56,9 @@ select t.assert((select count(*) from public.objectives) = 0, 'outsider sees no 
 select t.assert((select count(*) from public.sessions) = 0, 'outsider sees no sessions');
 select t.assert((select count(*) from public.actions) = 0, 'outsider sees no actions');
 select t.assert((select count(*) from public.progress_updates) = 0, 'outsider sees no progress updates');
+select t.assert((select count(*) from public.out_of_depth_moments) = 0, 'outsider sees no out-of-depth moments');
+select t.assert((select count(*) from public.out_of_depth_comments) = 0, 'outsider sees no out-of-depth comments');
+select t.assert((select count(*) from public.session_out_of_depth_moments) = 0, 'outsider sees no session-moment links');
 select t.assert((select count(*) from public.session_preparation) = 0, 'outsider sees no preparation');
 select t.assert((select count(*) from public.profiles) = 0, 'outsider sees no profiles');
 select t.assert((select count(*) from public.partnerships) = 0, 'outsider sees no partnerships');
@@ -161,5 +164,52 @@ select t.reset(); select t.as_user(:mentor::uuid);
 select t.assert((select count(*) from public.partnerships) = 2, 'mentor sees both partnerships');
 select t.assert((select count(*) from public.objectives) = 2, 'mentor sees objectives across both partnerships');
 select t.assert((select count(*) from public.profiles) = 3, 'mentor sees their own profile and both mentees');
+
+-- 10. Out-of-depth moments, mentor advice vs mentee comments, and tenant isolation
+select t.reset(); select t.as_user(:mentee::uuid);
+insert into public.out_of_depth_moments (id, title, what_happened, why_out_of_depth, how_handled)
+  values ('60000000-0000-0000-0000-000000000001', 'Board Q&A', 'Asked to justify roadmap on the spot', 'Did not have full numbers to hand', 'Offered a follow-up note');
+select t.assert((select created_by from public.out_of_depth_moments where id = '60000000-0000-0000-0000-000000000001') = :mentee::uuid, 'out-of-depth moment stamps created_by');
+select t.assert(t.fails($$delete from public.out_of_depth_moments$$), 'out-of-depth moments cannot be deleted through the API');
+select t.assert(t.fails($$insert into public.out_of_depth_comments (moment_id, kind, content) values ('60000000-0000-0000-0000-000000000001', 'advice', 'Self advice')$$), 'mentee cannot post mentor advice kind');
+insert into public.out_of_depth_comments (id, moment_id, kind, content)
+  values ('70000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'comment', 'Would love your take on this');
+
+select t.reset(); select t.as_user(:mentor::uuid);
+select t.assert((select count(*) from public.out_of_depth_moments) = 1, 'mentor can read mentee out-of-depth moment');
+with u as (update public.out_of_depth_moments set title = 'tamper' returning 1)
+  select t.assert((select count(*) from u) = 0, 'mentor cannot edit mentee out-of-depth moment');
+select public.toggle_moment_discuss_next('60000000-0000-0000-0000-000000000001'::uuid, true);
+select t.assert((select discuss_next and created_by = :mentee::uuid and version = 1 from public.out_of_depth_moments where id = '60000000-0000-0000-0000-000000000001'), 'mentor can toggle discuss_next without altering author or version');
+insert into public.out_of_depth_comments (id, moment_id, kind, content)
+  values ('70000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000001', 'advice', 'Offering a concrete follow-up deadline is strong senior behaviour.');
+select t.assert(t.fails($$delete from public.out_of_depth_comments$$), 'out-of-depth comments cannot be deleted through the API');
+
+select t.reset(); select t.as_user(:mentee::uuid);
+select t.assert((select count(*) from public.out_of_depth_comments) = 2, 'mentee can read both comment and mentor advice');
+with u as (update public.out_of_depth_comments set content = 'tamper' where id = '70000000-0000-0000-0000-000000000002' returning 1)
+  select t.assert((select count(*) from u) = 0, 'mentee cannot edit mentor advice');
+
+select t.reset(); select t.as_user(:mentee2::uuid);
+select t.assert((select count(*) from public.out_of_depth_moments) = 0, 'mentee 2 sees none of mentee 1 out-of-depth moments');
+select t.assert((select count(*) from public.out_of_depth_comments) = 0, 'mentee 2 sees none of mentee 1 out-of-depth comments');
+select t.assert(t.fails($$insert into public.out_of_depth_comments (moment_id, kind, content) values ('60000000-0000-0000-0000-000000000001', 'comment', 'intrude')$$), 'mentee 2 cannot comment on mentee 1 moment');
+
+-- 11. Linking out-of-depth moments to sessions (many-to-many, either participant, cross-partnership isolation)
+select t.reset(); select t.as_user(:mentor::uuid);
+select public.sync_session_moments('20000000-0000-0000-0000-000000000001'::uuid, array['60000000-0000-0000-0000-000000000001'::uuid]);
+select t.assert((select count(*) from public.session_out_of_depth_moments) = 1, 'mentor can link mentee moment to session via sync_session_moments');
+select t.assert((select created_by from public.session_out_of_depth_moments) = :mentor::uuid, 'session_out_of_depth_moments created_by is stamped server-side');
+select public.sync_moment_sessions('60000000-0000-0000-0000-000000000001'::uuid, array[]::uuid[]);
+select t.assert((select count(*) from public.session_out_of_depth_moments) = 0, 'sync_moment_sessions unlinks sessions atomically');
+select public.sync_moment_sessions('60000000-0000-0000-0000-000000000001'::uuid, array['20000000-0000-0000-0000-000000000001'::uuid]);
+select t.assert((select count(*) from public.session_out_of_depth_moments) = 1, 'sync_moment_sessions links sessions atomically');
+
+select t.reset(); select t.as_user(:mentee::uuid);
+select t.assert((select count(*) from public.session_out_of_depth_moments) = 1, 'mentee sees session-moment links');
+
+select t.reset(); select t.as_user(:mentee2::uuid);
+select t.assert((select count(*) from public.session_out_of_depth_moments) = 0, 'mentee 2 sees none of mentee 1 session-moment links');
+select t.assert(t.fails($$insert into public.session_out_of_depth_moments (session_id, moment_id) values ('20000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001')$$), 'mentee 2 cannot link mentee 1 session and moment');
 \o
 \echo ALL ACCESS TESTS PASSED

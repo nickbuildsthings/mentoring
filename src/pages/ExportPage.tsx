@@ -33,15 +33,22 @@ export function ExportPage() {
       objectives,
       sessions,
       session_objectives,
+      all_session_moments,
       session_preparation,
       actions,
       progress_updates,
       progress_update_comments,
+      out_of_depth_moments,
+      out_of_depth_comments,
     ] = await Promise.all([
       qc.fetchQuery({ queryKey: ['profiles'], queryFn: () => fetchAll<MentoringRecord['profiles'][number]>('profiles', 'role') }),
       qc.fetchQuery({ queryKey: ['objectives', keyScope], queryFn: () => fetchAll<MentoringRecord['objectives'][number]>('objectives', 'created_at', scope) }),
       qc.fetchQuery({ queryKey: ['sessions', keyScope], queryFn: () => fetchAll<MentoringRecord['sessions'][number]>('sessions', 'scheduled_at', scope) }),
       qc.fetchQuery({ queryKey: ['session_objectives', keyScope], queryFn: () => fetchAll<MentoringRecord['session_objectives'][number]>('session_objectives', 'created_at', scope) }),
+      qc.fetchQuery({
+        queryKey: ['session_out_of_depth_moments', keyScope],
+        queryFn: () => fetchAll<NonNullable<MentoringRecord['session_out_of_depth_moments']>[number]>('session_out_of_depth_moments', 'created_at', scope),
+      }),
       qc.fetchQuery({ queryKey: ['session_preparation', keyScope], queryFn: () => fetchAll<MentoringRecord['session_preparation'][number]>('session_preparation', 'created_at', scope) }),
       qc.fetchQuery({ queryKey: ['actions', keyScope], queryFn: () => fetchAll<MentoringRecord['actions'][number]>('actions', 'created_at', scope) }),
       qc.fetchQuery({ queryKey: ['progress_updates', keyScope], queryFn: () => fetchAll<MentoringRecord['progress_updates'][number]>('progress_updates', 'occurred_on', scope) }),
@@ -49,7 +56,18 @@ export function ExportPage() {
         queryKey: ['progress_update_comments', keyScope],
         queryFn: () => fetchAll<NonNullable<MentoringRecord['progress_update_comments']>[number]>('progress_update_comments', 'created_at', scope),
       }),
+      qc.fetchQuery({
+        queryKey: ['out_of_depth_moments', keyScope],
+        queryFn: () => fetchAll<NonNullable<MentoringRecord['out_of_depth_moments']>[number]>('out_of_depth_moments', 'occurred_on', scope),
+      }),
+      qc.fetchQuery({
+        queryKey: ['out_of_depth_comments', keyScope],
+        queryFn: () => fetchAll<NonNullable<MentoringRecord['out_of_depth_comments']>[number]>('out_of_depth_comments', 'created_at', scope),
+      }),
     ]);
+
+    const sessionIdSet = new Set(sessions.map((s) => s.id));
+    const session_out_of_depth_moments = all_session_moments.filter((l) => sessionIdSet.has(l.session_id));
 
     const profiles = partnership
       ? allProfiles.filter((p) => p.id === partnership.mentor_id || p.id === partnership.mentee_id)
@@ -61,10 +79,13 @@ export function ExportPage() {
       objectives,
       sessions,
       session_objectives,
+      session_out_of_depth_moments,
       session_preparation,
       actions,
       progress_updates,
       progress_update_comments,
+      out_of_depth_moments,
+      out_of_depth_comments,
     };
   };
 
@@ -86,8 +107,10 @@ export function ExportPage() {
         data.session_preparation.length +
         data.actions.length +
         data.progress_updates.length +
-        (data.progress_update_comments?.length ?? 0);
-      setStatus(`Exported ${n} records (including preparation, updates and coaching replies).`);
+        (data.progress_update_comments?.length ?? 0) +
+        (data.out_of_depth_moments?.length ?? 0) +
+        (data.out_of_depth_comments?.length ?? 0);
+      setStatus(`Exported ${n} records (including preparation, updates, out-of-depth moments and advice).`);
     } catch {
       setFailed(true);
       setStatus('The export could not be completed. Nothing has been downloaded — please try again.');
@@ -101,7 +124,7 @@ export function ExportPage() {
       <PageHeader title="Export" />
       <div className="panel">
         <h2>Complete Mentoring Record</h2>
-        <p>Download the complete shared mentoring record — charter, objectives, milestones, sessions, preparation, actions, progress updates and coaching replies, including archived items, with authorship, dates and stable identifiers.</p>
+        <p>Download the complete shared mentoring record — charter, objectives, milestones, sessions, preparation, actions, progress updates, out-of-depth moments and mentor advice, including archived items, with authorship, dates and stable identifiers.</p>
         <p className="muted small">Exports contain your mentoring content for the active partnership but never passwords, tokens or keys. Treat the files as confidential. An export is not a substitute for the operational backup.</p>
         <div className="row">
           <button className="btn btn-primary" disabled={busy !== null} onClick={() => void run('md')}>

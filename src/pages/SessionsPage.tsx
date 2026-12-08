@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useSessionObjectives, useObjectives, useSessions } from '../data/hooks';
+import { useObjectives, useOutOfDepthMoments, useSessionMoments, useSessionObjectives, useSessions } from '../data/hooks';
 import { formatInstant, labels } from '../lib/format';
 import type { SessionStatus } from '../lib/types';
 import { Badge, EmptyState, LoadError, PageHeader, Spinner } from '../components/ui';
@@ -8,7 +8,9 @@ import { Badge, EmptyState, LoadError, PageHeader, Spinner } from '../components
 export function SessionsPage() {
   const sessions = useSessions();
   const links = useSessionObjectives().data ?? [];
+  const momentLinks = useSessionMoments().data ?? [];
   const objectives = useObjectives().data ?? [];
+  const moments = useOutOfDepthMoments().data ?? [];
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'all' | SessionStatus>('all');
   const [archived, setArchived] = useState(false);
@@ -50,6 +52,7 @@ export function SessionsPage() {
         <ul className="cards">
           {list.map((s) => {
             const linked = links.filter((l) => l.session_id === s.id).map((l) => objectives.find((o) => o.id === l.objective_id)?.title).filter(Boolean);
+            const linkedMoments = momentLinks.filter((l) => l.session_id === s.id).map((l) => moments.find((m) => m.id === l.moment_id)?.title).filter(Boolean);
             return (
               <li key={s.id} className={`card${s.archived_at ? ' card-archived' : ''}`}>
                 <div className="card-top">
@@ -61,6 +64,7 @@ export function SessionsPage() {
                   </span>
                 </div>
                 {linked.length > 0 && <p className="muted small">Objectives: {linked.join(', ')}</p>}
+                {linkedMoments.length > 0 && <p className="muted small">Out-of-depth moments: {linkedMoments.join(', ')}</p>}
                 {s.outcomes && <p className="small">{s.outcomes.slice(0, 200)}{s.outcomes.length > 200 ? '…' : ''}</p>}
               </li>
             );

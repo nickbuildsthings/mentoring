@@ -1,15 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMe } from '../auth/AuthProvider';
 import { usePartnership } from '../auth/PartnershipContext';
 import { ActionList, NewActionButton } from '../components/ActionDialog';
+import { NewMomentButton } from '../components/MomentDialog';
+import { MomentList } from '../components/MomentList';
 import { NewUpdateButton } from '../components/UpdateDialog';
 import { UpdateList } from '../components/UpdateList';
 import { Attribution, Badge, ConflictBanner, EmptyState, LoadError, PageHeader, SaveBar, Select, SharedNotice, Spinner, Text, TextArea, TextInput } from '../components/ui';
 import { useEditor } from '../components/useEditor';
 import {
-  useActions, useArchive, useCreate, useObjectives, usePreparations, useProfiles, useSessionObjectives, useSessions,
-  useSetSessionObjectives, useUpdate, useUpdates,
+  useActions, useArchive, useCreate, useObjectives, useOutOfDepthMoments, usePreparations, useProfiles, useSessionMoments,
+  useSessionObjectives, useSessions, useSetSessionMoments, useSetSessionObjectives, useUpdate, useUpdates,
 } from '../data/hooks';
 import { formatDay, formatInstant, isoToLondonLocal, labels, londonLocalToIso, todayLondon } from '../lib/format';
 import { buildSessionIcs } from '../lib/ics';
@@ -29,6 +31,7 @@ interface Draft {
   review_difficult: string;
   review_focus: string;
   objective_ids: string[];
+  moment_ids: string[];
 }
 const nul = (s: string) => (s.trim() === '' ? null : s.trim());
 
@@ -54,7 +57,8 @@ export function SessionDetail() {
   const creating = id === 'new';
   const sessions = useSessions();
   const links = useSessionObjectives();
-  if (sessions.isPending || links.isPending) return <Spinner />;
+  const momentLinks = useSessionMoments();
+  if (sessions.isPending || links.isPending || momentLinks.isPending) return <Spinner />;
   if (sessions.isError) return <LoadError error={sessions.error} retry={() => void sessions.refetch()} />;
   const record = creating ? undefined : sessions.data.find((s) => s.id === id);
   if (!creating && !record) return <EmptyState title="Session not found" action={<Link to="/sessions" className="btn">Back to sessions</Link>} />;
@@ -66,17 +70,24 @@ function SessionPage({ record }: { record?: Session }) {
   const create = useCreate<Session>('sessions');
   const update = useUpdate<Session>('sessions');
   const setLinks = useSetSessionObjectives();
+  const setSessionMoments = useSetSessionMoments();
   const archive = useArchive<Session>('sessions');
   const objectives = useObjectives().data ?? [];
   const allLinks = useSessionObjectives().data ?? [];
+  const allMomentLinks = useSessionMoments().data ?? [];
   const sessions = useSessions().data ?? [];
   const actions = useActions().data ?? [];
   const updates = useUpdates().data ?? [];
+  const moments = useOutOfDepthMoments().data ?? [];
   const preps = usePreparations().data ?? [];
   const profiles = useProfiles().data ?? [];
   const [archiveError, setArchiveError] = useState<string | null>(null);
 
   const currentLinks = useMemo(() => (record ? allLinks.filter((l) => l.session_id === record.id).map((l) => l.objective_id) : []), [allLinks, record]);
+  const currentMomentLinks = useMemo(
+    () => (record ? allMomentLinks.filter((l) => l.session_id === record.id).map((l) => l.moment_id) : []),
+    [allMomentLinks, record],
+  );
 
   const toDraft = useMemo(() => (s: Session | undefined): Draft => ({
     scheduled_at: s ? isoToLondonLocal(s.scheduled_at) : defaultStart(),
@@ -91,7 +102,8 @@ function SessionPage({ record }: { record?: Session }) {
     review_difficult: s?.review_difficult ?? '',
     review_focus: s?.review_focus ?? '',
     objective_ids: [...currentLinks].sort(),
-  }), [currentLinks]);
+    moment_ids: [...currentMomentLinks].sort(),
+  }), [currentLinks, currentMomentLinks]);
 
   const [linkProblem, setLinkProblem] = useState<string | null>(null);
   const editor = useEditor<Draft, Session>({
@@ -122,6 +134,7 @@ function SessionPage({ record }: { record?: Session }) {
         : await create.mutateAsync(values);
       try {
         await setLinks.mutateAsync({ sessionId: saved.id, objectiveIds: d.objective_ids, current: base ? currentLinks : [] });
+        await setSessionMoments.mutateAsync({ sessionId: saved.id, momentIds: d.moment_ids, current: base ? currentMomentLinks : [] });
       } catch (err) {
         editor.adoptRecord(saved);
         if (!record) navigate(`/sessions/${saved.id}`, { replace: true });
@@ -132,12 +145,28 @@ function SessionPage({ record }: { record?: Session }) {
     onSaved: (saved) => { if (!record) navigate(`/sessions/${saved.id}`, { replace: true }); },
   });
   const d = editor.draft;
+  const momentLinksKey = currentMomentLinks.join(',');
+  useEffect(() => {
+    if (record && !editor.dirty) {
+      editor.adoptRecord(record);
+    }
+  }, [momentLinksKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleObjective = (oid: string) =>
     editor.set('objective_ids', (d.objective_ids.includes(oid) ? d.objective_ids.filter((x) => x !== oid) : [...d.objective_ids, oid]).sort());
+  const toggleMoment = (mid: string) =>
+    editor.set('moment_ids', (d.moment_ids.includes(mid) ? d.moment_ids.filter((x) => x !== mid) : [...d.moment_ids, mid]).sort());
 
   const linkable = objectives.filter((o) => !o.archived_at || d.objective_ids.includes(o.id));
+  const linkableMoments = [...moments]
+    .filter((m) => !m.archived_at || d.moment_ids.includes(m.id))
+    .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
   const sessionActions = record ? actions.filter((a) => a.session_id === record.id && !a.archived_at) : [];
   const sessionUpdates = record ? updates.filter((u) => u.session_id === record.id) : [];
+  const sessionMoments = record
+    ? moments
+        .filter((m) => currentMomentLinks.includes(m.id))
+        .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at))
+    : [];
 
   // REC-008 & REC-015: Carry-over actions include open actions from earlier sessions AND unlinked open actions created before this session
   const previousOutstanding = record
@@ -150,8 +179,9 @@ function SessionPage({ record }: { record?: Session }) {
       })
     : [];
 
-  // REC-017: Progress updates flagged to discuss in the next session
+  // REC-017: Progress updates and out-of-depth moments flagged to discuss in the next session
   const flaggedUpdates = updates.filter((u) => !u.archived_at && u.discuss_next);
+  const flaggedMoments = moments.filter((m) => !m.archived_at && m.discuss_next);
 
   const seedDiscussionFromPrep = () => {
     if (!record) return;
@@ -172,6 +202,15 @@ function SessionPage({ record }: { record?: Session }) {
       sections.push(
         `### Flagged updates to discuss\n` +
           flaggedUpdates.map((u) => `- (${labels.update[u.type]}, ${formatDay(u.occurred_on)}) ${u.content.slice(0, 140)}`).join('\n'),
+      );
+    }
+    const momentsToSeed = [...sessionMoments.filter((m) => !m.archived_at), ...flaggedMoments].filter(
+      (m, idx, arr) => arr.findIndex((x) => x.id === m.id) === idx,
+    );
+    if (momentsToSeed.length > 0) {
+      sections.push(
+        `### Out-of-depth moments to discuss\n` +
+          momentsToSeed.map((m) => `- (${formatDay(m.occurred_on)}) **${m.title}** — ${m.why_out_of_depth.slice(0, 140)}`).join('\n'),
       );
     }
     if (previousOutstanding.length > 0) {
@@ -220,7 +259,7 @@ function SessionPage({ record }: { record?: Session }) {
       {isPlanned && record && (
         <>
           <PreparationSection session={record} onSeedAgenda={seedDiscussionFromPrep} />
-          <CarryOverAgenda previousOutstanding={previousOutstanding} flaggedUpdates={flaggedUpdates} />
+          <CarryOverAgenda previousOutstanding={previousOutstanding} flaggedUpdates={flaggedUpdates} flaggedMoments={flaggedMoments} />
         </>
       )}
 
@@ -256,6 +295,20 @@ function SessionPage({ record }: { record?: Session }) {
           {linkable.length === 0 ? <p className="muted">No objectives yet. <Link to="/objectives/new">Propose one</Link>.</p> : (
             <ul className="plain">{linkable.map((o) => (
               <li key={o.id}><label className="check"><input type="checkbox" checked={d.objective_ids.includes(o.id)} onChange={() => toggleObjective(o.id)} /> {o.title} <span className="muted small">({labels.objective[o.status]})</span></label></li>
+            ))}</ul>
+          )}
+        </fieldset>
+
+        <fieldset>
+          <legend>Out-of-depth moments covered</legend>
+          {linkableMoments.length === 0 ? <p className="muted">No out-of-depth moments recorded yet. <Link to="/out-of-depth">Open Out of depth</Link>.</p> : (
+            <ul className="plain">{linkableMoments.map((m) => (
+              <li key={m.id}>
+                <label className="check">
+                  <input type="checkbox" checked={d.moment_ids.includes(m.id)} onChange={() => toggleMoment(m.id)} />
+                  {m.title} <span className="muted small">({formatDay(m.occurred_on)}{m.archived_at ? ' · Archived' : ''})</span>
+                </label>
+              </li>
             ))}</ul>
           )}
         </fieldset>
@@ -323,10 +376,25 @@ function SessionPage({ record }: { record?: Session }) {
               empty={<p className="muted">No updates linked to this session.</p>} />
           </section>
 
+          <section aria-labelledby="h-moments">
+            <div className="section-head">
+              <h2 id="h-moments">Out-of-depth moments linked to this session</h2>
+              <NewMomentButton
+                defaults={{ session_id: record.id, objective_id: d.objective_ids.length === 1 ? d.objective_ids[0] : undefined }}
+                label="Record out-of-depth moment"
+              />
+            </div>
+            <MomentList
+              moments={sessionMoments}
+              currentSessionId={record.id}
+              empty={<p className="muted">No out-of-depth moments linked to this session yet. Link existing moments in the session form above or record one here.</p>}
+            />
+          </section>
+
           {!isPlanned && (
             <>
               <PreparationSection session={record} onSeedAgenda={seedDiscussionFromPrep} />
-              <CarryOverAgenda previousOutstanding={previousOutstanding} flaggedUpdates={flaggedUpdates} />
+              <CarryOverAgenda previousOutstanding={previousOutstanding} flaggedUpdates={flaggedUpdates} flaggedMoments={flaggedMoments} />
             </>
           )}
         </>
@@ -338,18 +406,26 @@ function SessionPage({ record }: { record?: Session }) {
 function CarryOverAgenda({
   previousOutstanding,
   flaggedUpdates,
+  flaggedMoments,
 }: {
   previousOutstanding: ReturnType<typeof useActions>['data'] extends (infer T)[] | undefined ? T[] : never;
   flaggedUpdates: ReturnType<typeof useUpdates>['data'] extends (infer U)[] | undefined ? U[] : never;
+  flaggedMoments: ReturnType<typeof useOutOfDepthMoments>['data'] extends (infer M)[] | undefined ? M[] : never;
 }) {
   const blocked = previousOutstanding.filter((a) => a.status === 'blocked');
   return (
     <section aria-labelledby="h-prev">
-      <h2 id="h-prev">Carry-over actions &amp; flagged updates</h2>
+      <h2 id="h-prev">Carry-over actions &amp; flagged items</h2>
       {blocked.length > 0 && (
         <div className="notice notice-bad">
           <strong>⚠ {blocked.length} carry-over {blocked.length === 1 ? 'action is' : 'actions are'} blocked</strong>
           <p className="small">Discuss what is getting in the way and whether the approach needs to change.</p>
+        </div>
+      )}
+      {flaggedMoments.length > 0 && (
+        <div style={{ marginBottom: '1rem' }}>
+          <h3>Out-of-depth moments flagged for discussion</h3>
+          <MomentList moments={flaggedMoments} />
         </div>
       )}
       {flaggedUpdates.length > 0 && (

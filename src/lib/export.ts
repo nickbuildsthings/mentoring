@@ -1,6 +1,17 @@
 import { formatDay, formatInstant, labels } from './format';
 import type {
-  Action, Objective, Partnership, Preparation, Profile, ProgressUpdate, ProgressUpdateComment, Session, SessionObjective,
+  Action,
+  Objective,
+  OutOfDepthComment,
+  OutOfDepthMoment,
+  Partnership,
+  Preparation,
+  Profile,
+  ProgressUpdate,
+  ProgressUpdateComment,
+  Session,
+  SessionMoment,
+  SessionObjective,
 } from './types';
 
 export interface MentoringRecord {
@@ -9,10 +20,13 @@ export interface MentoringRecord {
   objectives: Objective[];
   sessions: Session[];
   session_objectives: SessionObjective[];
+  session_out_of_depth_moments?: SessionMoment[];
   session_preparation: Preparation[];
   actions: Action[];
   progress_updates: ProgressUpdate[];
   progress_update_comments?: ProgressUpdateComment[];
+  out_of_depth_moments?: OutOfDepthMoment[];
+  out_of_depth_comments?: OutOfDepthComment[];
 }
 
 export const EXPORT_VERSION = 2;
@@ -37,6 +51,13 @@ const quote = (s: string | null | undefined) =>
 export function buildMarkdown(data: MentoringRecord, exportedAt = new Date()): string {
   const name = (id: string | null) => data.profiles.find((p) => p.id === id)?.display_name ?? 'Unknown';
   const objTitle = (id: string | null) => data.objectives.find((o) => o.id === id)?.title;
+  const sessionMoments = data.session_out_of_depth_moments ?? [];
+  const moments = data.out_of_depth_moments ?? [];
+  const momentTitle = (id: string) => moments.find((m) => m.id === id)?.title;
+  const sessionLabel = (id: string) => {
+    const s = data.sessions.find((x) => x.id === id);
+    return s ? `${formatInstant(s.scheduled_at)}${s.title ? ` — ${s.title}` : ''}` : id;
+  };
   const out: string[] = [];
   const meta = (r: { id: string; created_by: string | null; created_at: string; updated_by: string | null; updated_at: string; archived_at: string | null; archived_by: string | null }) =>
     `*ID \`${r.id}\` · created by ${name(r.created_by)} ${formatInstant(r.created_at)} · last edited by ${name(r.updated_by)} ${formatInstant(r.updated_at)}${r.archived_at ? ` · **archived** by ${name(r.archived_by)} ${formatInstant(r.archived_at)}` : ''}*`;
@@ -76,6 +97,13 @@ export function buildMarkdown(data: MentoringRecord, exportedAt = new Date()): s
       `Status: ${labels.session[s.status]}${s.is_review ? ' · Progress review' : ''}${s.location ? ` · Location: ${s.location}` : ''}${s.meeting_link ? ` · Link: ${s.meeting_link}` : ''}`, '', meta(s), '');
     const linked = data.session_objectives.filter((l) => l.session_id === s.id).map((l) => objTitle(l.objective_id) ?? l.objective_id);
     if (linked.length) out.push(`Objectives covered: ${linked.join('; ')}`, '');
+    const linkedMomentIds = [
+      ...sessionMoments.filter((l) => l.session_id === s.id).map((l) => l.moment_id),
+      ...moments.filter((m) => m.session_id === s.id).map((m) => m.id),
+    ].filter((id, idx, arr) => arr.indexOf(id) === idx);
+    if (linkedMomentIds.length) {
+      out.push(`Out-of-depth moments covered: ${linkedMomentIds.map((id) => momentTitle(id) ?? id).join('; ')}`, '');
+    }
     for (const p of data.session_preparation.filter((x) => x.session_id === s.id)) {
       out.push(`#### Preparation — ${name(p.created_by)}`, '', ...field('Topics to discuss', p.topics), ...field('Recent progress', p.recent_progress), ...field('Difficulties', p.difficulties), ...field('Support needed', p.support_needed));
     }
@@ -110,6 +138,34 @@ export function buildMarkdown(data: MentoringRecord, exportedAt = new Date()): s
       out.push('**Coaching responses**', '');
       for (const c of uComments) {
         out.push(`- **${name(c.created_by)}** (${formatInstant(c.created_at)}): ${c.content}`);
+      }
+      out.push('');
+    }
+  }
+
+  const momentComments = data.out_of_depth_comments ?? [];
+  out.push('## Out-of-depth moments', '');
+  if (!moments.length) out.push('_None._', '');
+  for (const m of [...moments].sort((a, b) => b.occurred_on.localeCompare(a.occurred_on))) {
+    out.push(`### ${formatDay(m.occurred_on)} — ${m.title} (${name(m.created_by)})`, '', meta(m), '');
+    if (m.objective_id) out.push(`Objective: ${objTitle(m.objective_id) ?? m.objective_id} (\`${m.objective_id}\`)`, '');
+    const linkedSessionIds = [
+      ...sessionMoments.filter((l) => l.moment_id === m.id).map((l) => l.session_id),
+      ...(m.session_id ? [m.session_id] : []),
+    ].filter((id, idx, arr) => arr.indexOf(id) === idx);
+    if (linkedSessionIds.length) {
+      out.push(`Sessions: ${linkedSessionIds.map((sid) => `${sessionLabel(sid)} (\`${sid}\`)`).join('; ')}`, '');
+    }
+    out.push(
+      ...field('What happened', m.what_happened),
+      ...field('Why I felt out of my depth', m.why_out_of_depth),
+      ...field('How I responded / what would help', m.how_handled),
+    );
+    const mComments = momentComments.filter((c) => c.moment_id === m.id && !c.archived_at);
+    if (mComments.length) {
+      out.push('**Comments & mentor advice**', '');
+      for (const c of mComments) {
+        out.push(`- **${labels.momentComment[c.kind]} — ${name(c.created_by)}** (${formatInstant(c.created_at)}): ${c.content}`);
       }
       out.push('');
     }

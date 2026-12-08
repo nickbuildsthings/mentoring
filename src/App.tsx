@@ -9,6 +9,7 @@ import { ExportPage } from './pages/ExportPage';
 import { NoAccess, SignIn } from './pages/SignIn';
 import { ObjectiveDetail } from './pages/ObjectiveDetail';
 import { ObjectivesPage } from './pages/ObjectivesPage';
+import { OutOfDepthPage } from './pages/OutOfDepthPage';
 import { Overview } from './pages/Overview';
 import { ProgressPage } from './pages/ProgressPage';
 import { SessionDetail } from './pages/SessionDetail';
@@ -70,6 +71,7 @@ const router = createBrowserRouter([
           { path: '/sessions/:id', element: <SessionDetail /> },
           { path: '/actions', element: <ActionsPage /> },
           { path: '/progress', element: <ProgressPage /> },
+          { path: '/out-of-depth', element: <OutOfDepthPage /> },
           { path: '/export', element: <ExportPage /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],

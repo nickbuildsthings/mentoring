@@ -1,18 +1,22 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMe } from '../auth/AuthProvider';
 import { usePartnership } from '../auth/PartnershipContext';
 import { OnboardMenteeModal } from '../components/OnboardMenteeModal';
 import { Badge, EmptyState, LoadError, PageHeader, Spinner } from '../components/ui';
-import { useActions, useObjectives, useSessions, useUpdates } from '../data/hooks';
+import { useActions, useObjectives, useOutOfDepthComments, useOutOfDepthMoments, useSessions, useUpdates } from '../data/hooks';
 import { formatDay, formatInstant, isOverdue, labels } from '../lib/format';
 
 export function MentorOverview() {
   const me = useMe();
+  const navigate = useNavigate();
   const { partnerships, invites, selectPartnership } = usePartnership();
   const objectives = useObjectives(null);
   const sessions = useSessions(null);
   const actions = useActions(null);
   const updates = useUpdates(null);
+  const moments = useOutOfDepthMoments(null).data ?? [];
+  const momentComments = useOutOfDepthComments(null).data ?? [];
   const [showOnboard, setShowOnboard] = useState(false);
 
   if (objectives.isPending || sessions.isPending || actions.isPending || updates.isPending) {
@@ -25,9 +29,14 @@ export function MentorOverview() {
   const sess = (sessions.data ?? []).filter((s) => !s.archived_at);
   const acts = (actions.data ?? []).filter((a) => !a.archived_at);
   const upds = (updates.data ?? []).filter((u) => !u.archived_at);
+  const activeMoments = moments.filter((m) => !m.archived_at);
+  const activeComments = momentComments.filter((c) => !c.archived_at);
   const now = new Date().toISOString();
 
   const blockedAcrossAll = acts.filter((a) => a.status === 'blocked');
+  const awaitingAdviceAcrossAll = activeMoments
+    .filter((m) => !activeComments.some((c) => c.moment_id === m.id && c.kind === 'advice'))
+    .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
 
   return (
     <>
@@ -64,6 +73,38 @@ export function MentorOverview() {
         </section>
       )}
 
+      {awaitingAdviceAcrossAll.length > 0 && (
+        <section aria-labelledby="h-advice-all" className="notice notice-warm" role="region">
+          <h2 id="h-advice-all">
+            Out-of-depth moments awaiting your advice ({awaitingAdviceAcrossAll.length})
+          </h2>
+          <ul className="plain">
+            {awaitingAdviceAcrossAll.map((m) => {
+              const p = partnerships.find((x) => x.id === m.partnership_id);
+              return (
+                <li key={m.id} className="row">
+                  <span>
+                    <strong>{p?.mentee_name ?? 'Mentee'}:</strong> {m.title} ({formatDay(m.occurred_on)})
+                  </span>
+                  {p && (
+                    <button
+                      type="button"
+                      className="btn small-btn"
+                      onClick={() => {
+                        selectPartnership(p.id);
+                        navigate('/out-of-depth');
+                      }}
+                    >
+                      Add advice
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {partnerships.length === 0 ? (
         <EmptyState
           title="No mentoring partnerships yet"
@@ -88,6 +129,7 @@ export function MentorOverview() {
             const pActs = acts.filter((a) => a.partnership_id === p.id && a.status !== 'completed' && a.status !== 'cancelled');
             const pBlocked = pActs.filter((a) => a.status === 'blocked');
             const pOverdue = pActs.filter((a) => isOverdue(a));
+            const pAwaitingAdvice = awaitingAdviceAcrossAll.filter((m) => m.partnership_id === p.id);
             const pUpds = upds
               .filter((u) => u.partnership_id === p.id)
               .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
@@ -105,6 +147,9 @@ export function MentorOverview() {
                     <Badge status={p.status} label={labels.partnership[p.status]} />
                     {pBlocked.length > 0 && <Badge status="blocked" label={`${pBlocked.length} blocked`} tone="bad" />}
                     {pOverdue.length > 0 && <Badge status="overdue" label={`${pOverdue.length} overdue`} tone="bad" />}
+                    {pAwaitingAdvice.length > 0 && (
+                      <Badge status="awaiting" label={`${pAwaitingAdvice.length} awaiting advice`} tone="warm" />
+                    )}
                     {pProposedObjs.length > 0 && <Badge status="proposed" label={`${pProposedObjs.length} proposed`} />}
                   </span>
                 </div>

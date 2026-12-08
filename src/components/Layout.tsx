@@ -11,6 +11,7 @@ const NAV = [
   { to: '/sessions', label: 'Sessions' },
   { to: '/actions', label: 'Actions' },
   { to: '/progress', label: 'Progress' },
+  { to: '/out-of-depth', label: 'Out of depth' },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {

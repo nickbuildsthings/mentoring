@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import type { ProgressUpdate, Stamped, TableName } from '../lib/types';
+import type { OutOfDepthMoment, ProgressUpdate, Stamped, TableName } from '../lib/types';
 
 /** Raised when the record changed since the editor loaded it. */
 export class ConflictError<T extends Stamped = Stamped> extends Error {
@@ -16,6 +16,14 @@ const PARTNERSHIP_SCOPED_TABLES = new Set([
   'actions',
   'progress_updates',
   'progress_update_comments',
+  'out_of_depth_moments',
+  'out_of_depth_comments',
+]);
+
+const TABLES_WITHOUT_ID = new Set([
+  'session_objectives',
+  'session_out_of_depth_moments',
+  'partnership_invites',
 ]);
 
 export async function fetchAll<T>(table: string, orderBy = 'created_at', partnershipId?: string | null): Promise<T[]> {
@@ -29,7 +37,7 @@ export async function fetchAll<T>(table: string, orderBy = 'created_at', partner
     if (orderBy !== 'created_at' && table !== 'partnership_invites') {
       q = q.order('created_at', { ascending: true });
     }
-    if (table !== 'session_objectives' && table !== 'partnership_invites') {
+    if (!TABLES_WITHOUT_ID.has(table)) {
       q = q.order('id', { ascending: true });
     }
     const { data, error } = await q.range(from, from + PAGE - 1);
@@ -96,6 +104,70 @@ export async function setLinks(sessionId: string, objectiveIds: string[], curren
   }
 }
 
+export async function setSessionMoments(sessionId: string, momentIds: string[], current: string[]): Promise<void> {
+  const add = momentIds.filter((id) => !current.includes(id));
+  const remove = current.filter((id) => !momentIds.includes(id));
+  if (add.length === 0 && remove.length === 0) return;
+
+  if (typeof supabase.rpc === 'function') {
+    const { error } = await supabase.rpc('sync_session_moments', {
+      p_session_id: sessionId,
+      p_moment_ids: momentIds,
+    });
+    if (!error) return;
+    if (error.code !== 'PGRST202' && !/function .* does not exist/i.test(error.message ?? '')) {
+      throw error;
+    }
+  }
+
+  if (add.length) {
+    const { error } = await supabase
+      .from('session_out_of_depth_moments')
+      .insert(add.map((moment_id) => ({ session_id: sessionId, moment_id })));
+    if (error) throw error;
+  }
+  if (remove.length) {
+    const { error } = await supabase
+      .from('session_out_of_depth_moments')
+      .delete()
+      .eq('session_id', sessionId)
+      .in('moment_id', remove);
+    if (error) throw error;
+  }
+}
+
+export async function setMomentSessions(momentId: string, sessionIds: string[], current: string[]): Promise<void> {
+  const add = sessionIds.filter((id) => !current.includes(id));
+  const remove = current.filter((id) => !sessionIds.includes(id));
+  if (add.length === 0 && remove.length === 0) return;
+
+  if (typeof supabase.rpc === 'function') {
+    const { error } = await supabase.rpc('sync_moment_sessions', {
+      p_moment_id: momentId,
+      p_session_ids: sessionIds,
+    });
+    if (!error) return;
+    if (error.code !== 'PGRST202' && !/function .* does not exist/i.test(error.message ?? '')) {
+      throw error;
+    }
+  }
+
+  if (add.length) {
+    const { error } = await supabase
+      .from('session_out_of_depth_moments')
+      .insert(add.map((session_id) => ({ session_id, moment_id: momentId })));
+    if (error) throw error;
+  }
+  if (remove.length) {
+    const { error } = await supabase
+      .from('session_out_of_depth_moments')
+      .delete()
+      .eq('moment_id', momentId)
+      .in('session_id', remove);
+    if (error) throw error;
+  }
+}
+
 export async function toggleDiscussNext(updateId: string, discussNext: boolean): Promise<ProgressUpdate> {
   const { data, error } = await supabase.rpc('toggle_update_discuss_next', {
     p_update_id: updateId,
@@ -103,6 +175,15 @@ export async function toggleDiscussNext(updateId: string, discussNext: boolean):
   });
   if (error) throw error;
   return data as ProgressUpdate;
+}
+
+export async function toggleMomentDiscussNext(momentId: string, discussNext: boolean): Promise<OutOfDepthMoment> {
+  const { data, error } = await supabase.rpc('toggle_moment_discuss_next', {
+    p_moment_id: momentId,
+    p_discuss_next: discussNext,
+  });
+  if (error) throw error;
+  return data as OutOfDepthMoment;
 }
 
 export async function createMenteePartnership(input: {

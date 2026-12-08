@@ -96,6 +96,7 @@ export const labels = {
   session: { planned: 'Planned', completed: 'Completed', cancelled: 'Cancelled' },
   action: { not_started: 'Not started', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed', cancelled: 'Cancelled' },
   update: { reflection: 'Reflection', evidence: 'Evidence', feedback: 'Feedback', achievement: 'Achievement' },
+  momentComment: { advice: 'Mentor advice', comment: 'Comment' },
   role: { mentor: 'Mentor', mentee: 'Mentee' },
 } as const;
 

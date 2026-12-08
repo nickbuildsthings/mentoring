@@ -22,6 +22,9 @@ alter table public.session_preparation disable trigger user;
 alter table public.actions disable trigger user;
 alter table public.progress_updates disable trigger user;
 alter table public.progress_update_comments disable trigger user;
+alter table public.out_of_depth_moments disable trigger user;
+alter table public.out_of_depth_comments disable trigger user;
+alter table public.session_out_of_depth_moments disable trigger user;
 
 -- Step 2: Run `pg_restore --data-only --schema=public -d <connection_string> mentoring-YYYYMMDD.dump`
 
@@ -35,3 +38,6 @@ alter table public.session_preparation enable trigger user;
 alter table public.actions enable trigger user;
 alter table public.progress_updates enable trigger user;
 alter table public.progress_update_comments enable trigger user;
+alter table public.out_of_depth_moments enable trigger user;
+alter table public.out_of_depth_comments enable trigger user;
+alter table public.session_out_of_depth_moments enable trigger user;

@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ActionList, NewActionButton } from '../components/ActionDialog';
+import { NewMomentButton } from '../components/MomentDialog';
+import { MomentList } from '../components/MomentList';
 import { UpdateList } from '../components/UpdateList';
 import { NewUpdateButton } from '../components/UpdateDialog';
 import { Attribution, Badge, ConflictBanner, EmptyState, LoadError, PageHeader, SaveBar, Select, Spinner, Text, TextArea, TextInput } from '../components/ui';
 import { useEditor } from '../components/useEditor';
-import { useActions, useArchive, useCreate, useObjectives, useSessionObjectives, useSessions, useUpdate, useUpdates } from '../data/hooks';
+import { useActions, useArchive, useCreate, useObjectives, useOutOfDepthMoments, useSessionObjectives, useSessions, useUpdate, useUpdates } from '../data/hooks';
 import { DEVELOPMENT_AREAS, formatDay, formatInstant, isObjectiveStalled, labels, todayLondon } from '../lib/format';
 import type { Milestone, Objective, ObjectiveStage, ObjectiveStatus } from '../lib/types';
 
@@ -52,6 +54,7 @@ function ObjectiveForm({ record }: { record?: Objective }) {
   const archive = useArchive<Objective>('objectives');
   const actions = useActions().data ?? [];
   const updates = useUpdates().data ?? [];
+  const moments = useOutOfDepthMoments().data ?? [];
   const links = useSessionObjectives().data ?? [];
   const sessions = useSessions().data ?? [];
   const [showArchivedActions, setShowArchivedActions] = useState(false);
@@ -87,6 +90,9 @@ function ObjectiveForm({ record }: { record?: Objective }) {
   const myActions = record ? actions.filter((a) => a.objective_id === record.id && (showArchivedActions || !a.archived_at)) : [];
   const myUpdates = record
     ? updates.filter((u) => u.objective_id === record.id).sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at))
+    : [];
+  const myMoments = record
+    ? moments.filter((m) => m.objective_id === record.id && !m.archived_at).sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at))
     : [];
   const linkedSessions = record ? sessions.filter((s) => links.some((l) => l.objective_id === record.id && l.session_id === s.id)).sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at)) : [];
 
@@ -171,8 +177,18 @@ function ObjectiveForm({ record }: { record?: Objective }) {
         detail: u.content,
       });
     }
+    for (const m of myMoments) {
+      items.push({
+        id: `mom-${m.id}`,
+        date: m.occurred_on,
+        kind: 'Out of depth',
+        title: m.title,
+        detail: `${m.what_happened}\n\nWhy out of depth: ${m.why_out_of_depth}`,
+        to: '/out-of-depth',
+      });
+    }
     return items.sort((a, b) => b.date.localeCompare(a.date));
-  }, [record, linkedSessions, actions, myUpdates]);
+  }, [record, linkedSessions, actions, myUpdates, myMoments]);
 
   return (
     <>
@@ -334,6 +350,15 @@ function ObjectiveForm({ record }: { record?: Objective }) {
                 </div>
                 <UpdateList updates={myUpdates} showLinks={false}
                   empty={<EmptyState title="No progress updates yet">Reflections, examples, feedback and achievements will build up here, newest first.</EmptyState>} />
+              </section>
+
+              <section aria-labelledby="h-moments">
+                <div className="section-head">
+                  <h2 id="h-moments">Out-of-depth moments</h2>
+                  <NewMomentButton defaults={{ objective_id: record.id }} label="Record moment" />
+                </div>
+                <MomentList moments={myMoments} showLinks={false}
+                  empty={<p className="muted">No out-of-depth moments linked to this objective.</p>} />
               </section>
 
               <section aria-labelledby="h-sessions">
