@@ -6,7 +6,7 @@
    - Keep public sign-up disabled unless you want invited mentees to self-register before claiming an invite code (even if sign-up is enabled, uninvited accounts have zero read/write access under Row-Level Security until they claim a valid one-time mentor invite code).
    - Enable leaked-password protection and set a minimum password length of 12.
 3. **Authentication > Users**: create the mentor account (and optionally the first mentee account) with strong, separate passwords.
-4. Apply migrations from `supabase/migrations/` in order (`20260419000000_init.sql`, then `20261023000000_v2_multi_mentee_and_features.sql`) via the SQL editor or `supabase db push`.
+4. Apply migrations from `supabase/migrations/` in filename order, all of them (currently `20260101000000_core_schema.sql`, `20261023000000_v2_multi_mentee_and_features.sql`, `20261208000000_out_of_depth_moments.sql`, `20261208000001_session_out_of_depth_moments.sql`) via the SQL editor or `supabase db push`.
 5. Run `supabase/provision.example.sql` in the SQL editor to register the mentor (and optionally the first mentee and partnership).
 6. **Onboarding additional mentees (in-app)**:
    - Once signed in as a mentor, click **`+ Mentee`** in the top header.

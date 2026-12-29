@@ -35,8 +35,11 @@ pg_dump "postgresql://postgres.<ref>@<host>:5432/postgres" --schema=public --no-
    alter table public.actions disable trigger user;
    alter table public.progress_updates disable trigger user;
    alter table public.progress_update_comments disable trigger user;
+   alter table public.out_of_depth_moments disable trigger user;
+   alter table public.out_of_depth_comments disable trigger user;
+   alter table public.session_out_of_depth_moments disable trigger user;
    ```
-4. Restore the data **without** `--disable-triggers` (in table dependency order: `partnerships`, `objectives`, `sessions`, `session_objectives`, `session_preparation`, `actions`, `progress_updates`, `progress_update_comments`):
+4. Restore the data **without** `--disable-triggers` (in table dependency order: `partnerships`, `objectives`, `sessions`, `session_objectives`, `session_preparation`, `actions`, `progress_updates`, `progress_update_comments`, `out_of_depth_moments`, `out_of_depth_comments`, `session_out_of_depth_moments`):
    ```powershell
    pg_restore --data-only --schema=public -d "postgresql://postgres.<ref>@<host>:5432/postgres" mentoring-YYYYMMDD.dump
    ```
@@ -51,6 +54,9 @@ pg_dump "postgresql://postgres.<ref>@<host>:5432/postgres" --schema=public --no-
    alter table public.actions enable trigger user;
    alter table public.progress_updates enable trigger user;
    alter table public.progress_update_comments enable trigger user;
+   alter table public.out_of_depth_moments enable trigger user;
+   alter table public.out_of_depth_comments enable trigger user;
+   alter table public.session_out_of_depth_moments enable trigger user;
    ```
 6. Sign in as each user: confirm partnership, objective, session, action, and progress counts match, and run `npm run test:access` against the scratch project.
 7. Record the date and result in the table above.

@@ -1,6 +1,6 @@
 # Mentoring Workspace
 
-A private web app for one mentor and one mentee: **objective → session → action → evidence or reflection → review**. React + Vite on Vercel, Supabase (Postgres, Auth, row-level security).
+A private web app for a mentor and their mentees, with each partnership isolated from the others: **objective → session → action → evidence or reflection → review**. React + Vite on Vercel, Supabase (Postgres, Auth, row-level security).
 
 - Setup and deployment: [docs/SETUP.md](docs/SETUP.md)
 - Backup and restore: [docs/BACKUP.md](docs/BACKUP.md)
